@@ -73,12 +73,13 @@ export function step(world: World, s: GameState): void {
   while (s.spawnQueue.length > 0 && s.spawnQueue[0].at <= s.tick) {
     const sp = s.spawnQueue.shift()!;
     const hp = enemyDefs[sp.kind].hp * sp.hpScale;
-    s.enemies.push({ id: s.nextId++, kind: sp.kind, hp, maxHp: hp, dist: 0 });
+    s.enemies.push({ id: s.nextId++, kind: sp.kind, hp, maxHp: hp, dist: 0, slowFactor: 1, slowUntil: 0 });
   }
 
   // 2. move + leak
   for (const e of s.enemies) {
-    e.dist += enemyDefs[e.kind].speed * DT;
+    const slow = s.tick < e.slowUntil ? e.slowFactor : 1;
+    e.dist += enemyDefs[e.kind].speed * slow * DT;
     if (e.dist >= world.totalLen) {
       s.lives -= enemyDefs[e.kind].leakDamage;
       s.stats.leaks++;
@@ -104,10 +105,28 @@ export function step(world: World, s: GameState): void {
       if (dx * dx + dy * dy <= def.range * def.range && (!target || e.dist > target.dist)) target = e;
     }
     if (!target) continue;
-    target.hp -= def.damage;
     t.cooldown = 1 / def.fireRate;
     const p = posAt(world, target.dist);
-    s.events.push({ type: 'shot', x1: cx, y1: cy, x2: p.x, y2: p.y });
+    s.events.push({ type: 'shot', tower: t.kind, x1: cx, y1: cy, x2: p.x, y2: p.y });
+
+    let hits = [target];
+    if (def.splash) {
+      const r2 = def.splash * def.splash;
+      hits = s.enemies.filter((e) => {
+        if (e.hp <= 0) return false;
+        const q = posAt(world, e.dist);
+        return (q.x - p.x) ** 2 + (q.y - p.y) ** 2 <= r2;
+      });
+      s.events.push({ type: 'splash', x: p.x, y: p.y, r: def.splash });
+    }
+    for (const e of hits) {
+      e.hp -= Math.max(1, def.damage - (enemyDefs[e.kind].armor ?? 0));
+      if (def.slow) {
+        const active = s.tick < e.slowUntil;
+        if (!active || def.slow.factor <= e.slowFactor) e.slowFactor = def.slow.factor;
+        e.slowUntil = Math.max(e.slowUntil, s.tick + Math.round(def.slow.duration * TICKS_PER_SECOND));
+      }
+    }
   }
 
   // 4. deaths

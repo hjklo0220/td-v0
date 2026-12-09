@@ -77,17 +77,53 @@ function coverage(world: World, tower: string, x: number, y: number): number {
   return n;
 }
 
-const cheapestTower = (world: World) =>
-  Object.entries(world.balance.towers).sort((a, b) => a[1].cost - b[1].cost)[0][0];
+/** Build one `tower` on the buildable cell covering the most path (ties broken by rng). */
+function buildBest(ctx: BotContext, tower: string): boolean {
+  const { world, state, rng, act } = ctx;
+  const cells = buildableCells(world, state, tower);
+  if (cells.length === 0) return false;
+  let best = -1;
+  let picks: [number, number][] = [];
+  for (const [x, y] of cells) {
+    const c = coverage(world, tower, x, y);
+    if (c > best) [best, picks] = [c, [[x, y]]];
+    else if (c === best) picks.push([x, y]);
+  }
+  const [x, y] = picks[Math.floor(rng() * picks.length)];
+  return act({ type: 'build', tower, x, y });
+}
+
+/** Only ever builds one tower kind, placed well. If this reliably wins, that tower dominates. */
+const monoBot =
+  (tower: string): Bot =>
+  (ctx) => {
+    while (buildBest(ctx, tower));
+  };
+
+/**
+ * Builds a mix of every tower kind (keeps counts close to equal), placed well.
+ * Stands in for a competent player who uses the counters. Saves gold rather than
+ * buying an off-mix tower.
+ */
+const mixedBot: Bot = (ctx) => {
+  const kinds = Object.keys(ctx.world.balance.towers);
+  for (;;) {
+    const count = (k: string) => ctx.state.towers.filter((t) => t.kind === k).length;
+    const next = [...kinds].sort((a, b) => count(a) - count(b))[0];
+    if (!buildBest(ctx, next)) return;
+  }
+};
 
 export const bots: Record<string, Bot> = {
   /** Does nothing. Measures how hard the game is with zero effort. */
   idle: () => {},
 
-  /** Spends all gold on random buildable cells. A weak but non-zero player. */
+  /** Random affordable towers on random buildable cells. A weak but non-zero player. */
   random: ({ world, state, rng, act }) => {
-    const tower = cheapestTower(world);
     for (;;) {
+      const kinds = Object.keys(world.balance.towers).filter((k) => world.balance.towers[k].cost <= state.gold);
+      if (kinds.length === 0) return;
+      const tower = kinds[Math.floor(rng() * kinds.length)];
       const cells = buildableCells(world, state, tower);
       if (cells.length === 0) return;
       const [x, y] = cells[Math.floor(rng() * cells.length)];
@@ -95,24 +131,15 @@ export const bots: Record<string, Bot> = {
     }
   },
 
-  /** Spends all gold on the cell covering the most path. Roughly a competent player. */
-  greedy: ({ world, state, rng, act }) => {
-    const tower = cheapestTower(world);
-    for (;;) {
-      const cells = buildableCells(world, state, tower);
-      if (cells.length === 0) return;
-      let best = -1;
-      let picks: [number, number][] = [];
-      for (const [x, y] of cells) {
-        const c = coverage(world, tower, x, y);
-        if (c > best) [best, picks] = [c, [[x, y]]];
-        else if (c === best) picks.push([x, y]);
-      }
-      const [x, y] = picks[Math.floor(rng() * picks.length)];
-      if (!act({ type: 'build', tower, x, y })) return;
-    }
-  },
+  mixed: mixedBot,
 };
+
+/** Per-tower mono bots, generated from the balance so new towers are covered automatically. */
+export function botsFor(world: World): Record<string, Bot> {
+  const out: Record<string, Bot> = { ...bots };
+  for (const k of Object.keys(world.balance.towers)) out[`only-${k}`] = monoBot(k);
+  return out;
+}
 
 export function runBot(world: World, bot: Bot, seed: number): { result: RunResult; log: LoggedCommand[] } {
   const state = newState(world);

@@ -8,14 +8,16 @@ const TILE = 48;
 const balance = loadBalance(balanceJson);
 const world = buildWorld(balance);
 const { cols, rows } = balance.grid;
-const towerKind = Object.keys(balance.towers)[0];
+const towerKinds = Object.keys(balance.towers);
+let towerKind = towerKinds[0];
 
 let state: GameState = newState(world);
 let speed = 1;
 let acc = 0;
 let last = performance.now();
 let hover: { x: number; y: number } | null = null;
-let shots: { x1: number; y1: number; x2: number; y2: number; ttl: number }[] = [];
+let shots: { x1: number; y1: number; x2: number; y2: number; color: string; ttl: number }[] = [];
+let rings: { x: number; y: number; r: number; ttl: number }[] = [];
 let msgTimer = 0;
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -38,8 +40,27 @@ function act(cmd: Command) {
 function restart() {
   state = newState(world);
   shots = [];
+  rings = [];
   say('새 게임');
 }
+
+// ---- tower picker ----
+const towerButtons = towerKinds.map((k, i) => {
+  const def = balance.towers[k];
+  const b = document.createElement('button');
+  b.className = 'tower-btn';
+  b.innerHTML =
+    `<span class="row"><span class="swatch" style="background:${def.color}"></span>` +
+    `${i + 1}. ${def.name} <span class="cost">${def.cost}G</span></span><span class="desc">${def.description}</span>`;
+  b.addEventListener('click', () => selectTower(k));
+  $('towers').appendChild(b);
+  return b;
+});
+function selectTower(k: string) {
+  towerKind = k;
+  towerButtons.forEach((b, i) => b.classList.toggle('selected', towerKinds[i] === k));
+}
+selectTower(towerKind);
 
 // ---- input ----
 function cellAt(e: MouseEvent) {
@@ -66,6 +87,10 @@ window.addEventListener('keydown', (e) => {
     act({ type: 'startWave' });
   } else if (e.code === 'KeyF') cycleSpeed();
   else if (e.code === 'KeyR') restart();
+  else if (/^Digit[1-9]$/.test(e.code)) {
+    const k = towerKinds[Number(e.code.slice(5)) - 1];
+    if (k) selectTower(k);
+  }
 });
 
 function cycleSpeed() {
@@ -95,12 +120,14 @@ function frame(now: number) {
   while (acc >= DT) {
     step(world, state);
     for (const ev of state.events) {
-      if (ev.type === 'shot') shots.push({ ...ev, ttl: 0.08 });
+      if (ev.type === 'shot') shots.push({ ...ev, color: balance.towers[ev.tower].color, ttl: 0.08 });
+      else if (ev.type === 'splash') rings.push({ ...ev, ttl: 0.2 });
       else if (ev.type === 'waveCleared' && state.phase === 'build') say(`웨이브 ${ev.wave} 클리어!`);
     }
     acc -= DT;
   }
   shots = shots.filter((s) => (s.ttl -= dt) > 0);
+  rings = rings.filter((r) => (r.ttl -= dt) > 0);
   if (msgTimer > 0 && (msgTimer -= dt) <= 0) $('msg').textContent = '';
   draw();
   hud();
@@ -112,6 +139,7 @@ function hud() {
   $('lives').textContent = String(state.lives);
   $('wave').textContent = `${state.wavesStarted} / ${balance.waves.length}`;
   ($('btn-wave') as HTMLButtonElement).disabled = state.phase !== 'build';
+  towerButtons.forEach((b, i) => b.classList.toggle('poor', balance.towers[towerKinds[i]].cost > state.gold));
 }
 
 // ---- render ----
@@ -134,6 +162,11 @@ function draw() {
     const def = balance.towers[t.kind];
     ctx.fillStyle = def.color;
     ctx.fillRect(t.x * TILE + 8, t.y * TILE + 8, TILE - 16, TILE - 16);
+    ctx.fillStyle = '#1a1f24';
+    ctx.font = 'bold 16px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(def.name[0], (t.x + 0.5) * TILE, (t.y + 0.5) * TILE + 1);
     if (hover && hover.x === t.x && hover.y === t.y)
       circle((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, def.range * TILE, 'rgba(255,255,255,0.5)', false);
   }
@@ -144,6 +177,8 @@ function draw() {
     const px = p.x * TILE;
     const py = p.y * TILE;
     circle(px, py, def.radius * TILE, def.color, true);
+    if (def.armor) circle(px, py, def.radius * TILE - 2, '#e6e6e6', false);
+    if (state.tick < e.slowUntil) circle(px, py, def.radius * TILE + 3, '#a0e8f0', false);
     const w = TILE * 0.6;
     ctx.fillStyle = '#300';
     ctx.fillRect(px - w / 2, py - def.radius * TILE - 8, w, 4);
@@ -151,9 +186,11 @@ function draw() {
     ctx.fillRect(px - w / 2, py - def.radius * TILE - 8, w * Math.max(0, e.hp / e.maxHp), 4);
   }
 
-  ctx.strokeStyle = '#fff6b0';
   ctx.lineWidth = 2;
+  for (const r of rings) circle(r.x * TILE, r.y * TILE, r.r * TILE, `rgba(255,220,150,${r.ttl * 4})`, false);
   for (const s of shots) {
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(s.x1 * TILE, s.y1 * TILE);
     ctx.lineTo(s.x2 * TILE, s.y2 * TILE);
@@ -166,6 +203,7 @@ function draw() {
     ctx.fillStyle = state.phase === 'won' ? '#8f8' : '#f88';
     ctx.font = 'bold 40px system-ui';
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
     ctx.fillText(state.phase === 'won' ? '승리!' : '패배...', canvas.width / 2, canvas.height / 2);
     ctx.font = '18px system-ui';
     ctx.fillStyle = '#ddd';

@@ -8,8 +8,8 @@
   - 랜덤이 필요하면 시드 기반 RNG(`mulberry32`)를 상태/러너에 넣어서 쓸 것.
 - `src/game/main.ts`: 브라우저 셸(입력, 렌더링, 루프). **게임 규칙을 여기 넣지 말 것.**
 - `data/balance.json`: 모든 수치. 코드에 매직 넘버로 밸런스 값을 넣지 말 것.
-- `src/sim/runner.ts`: 헤드리스 봇(`idle`, `random`, `greedy`)과 리플레이 러너.
-- `tests/`: `sim.test.ts`(규칙, 결정성), `balance.test.ts`(난이도 밴드 게이트).
+- `src/sim/runner.ts`: 헤드리스 봇과 리플레이 러너. `botsFor(world)`가 `idle`, `random`, `mixed`(잘하는 플레이어 대용), 타워 종류별 `only-<kind>`를 만든다. 타워를 추가하면 `only-*` 봇과 "지배적 타워 없음" 게이트가 자동으로 따라온다.
+- `tests/`: `sim.test.ts`(규칙, 결정성), `balance.test.ts`(난이도 밴드 게이트). 각 게이트 위에 그 게이트를 만든 피드백 출처를 적는다.
 
 ## 명령어
 - `npm run dev`: http://localhost:5173 개발 서버 (esbuild)
@@ -25,5 +25,9 @@
 ## 환경 메모
 - 이 PC는 Windows 애플리케이션 제어 정책이 서명 안 된 네이티브 `.node` 모듈을 차단함 → Vite 8/rolldown, vitest 사용 불가. esbuild + `node:test`(tsx) 사용. 새 의존성을 추가할 때 네이티브 바이너리 여부를 먼저 확인할 것.
 
+- 리플레이는 기록 당시의 `balance.json`에서만 똑같이 재현된다. 수치를 바꾸면 이전 리플레이는 참고용.
+
 ## 피드백 루프
-- 사용자의 플레이 피드백은 `FEEDBACK.md`에 쌓임. 같은 종류의 지적이 두 번 나오면 이 파일의 규칙이나 스킬(`.claude/skills/`)로 승격할 것.
+- 사용자가 플레이 감상을 말하면 `/feedback` 스킬(`.claude/skills/feedback/`)을 따른다: 기록 → 숫자 대조 → 게이트 후보 → 다음 범위 제안.
+- 같은 종류의 지적이 두 번 나오면 게이트(확정적 검증)나 이 파일의 규칙, 새 스킬로 승격할 것.
+- 에이전트가 브라우저에서 직접 플레이하다 발견한 문제도 같은 방식으로 기록하고, 가능하면 게이트로 만든다.

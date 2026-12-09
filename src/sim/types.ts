@@ -4,10 +4,13 @@ export type Cell = [number, number];
 
 export interface TowerDef {
   name: string;
+  description: string;
   cost: number;
   range: number; // tiles
-  damage: number;
+  damage: number; // per hit, before armor
   fireRate: number; // shots per second
+  splash?: number; // tiles; if set, damages every enemy within this radius of the target
+  slow?: { factor: number; duration: number }; // speed multiplier and seconds, applied to every enemy hit
   color: string;
 }
 
@@ -15,6 +18,7 @@ export interface EnemyDef {
   name: string;
   hp: number;
   speed: number; // tiles per second
+  armor?: number; // flat damage reduction per hit (min 1 damage)
   reward: number;
   leakDamage: number;
   radius: number; // tiles, render only
@@ -57,6 +61,8 @@ export interface Enemy {
   hp: number;
   maxHp: number;
   dist: number; // tiles travelled along the path
+  slowFactor: number; // speed multiplier while tick < slowUntil
+  slowUntil: number; // tick
 }
 
 export interface Tower {
@@ -70,7 +76,8 @@ export interface Tower {
 export type Phase = 'build' | 'wave' | 'won' | 'lost';
 
 export type GameEvent =
-  | { type: 'shot'; x1: number; y1: number; x2: number; y2: number }
+  | { type: 'shot'; tower: string; x1: number; y1: number; x2: number; y2: number }
+  | { type: 'splash'; x: number; y: number; r: number }
   | { type: 'kill'; enemyId: number; reward: number }
   | { type: 'leak'; enemyId: number }
   | { type: 'waveCleared'; wave: number }

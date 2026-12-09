@@ -4,7 +4,7 @@
 //   npm run sim -- --markdown           -> table for CI job summary
 //   npm run sim -- --replay replays/x.json
 import { readFileSync } from 'node:fs';
-import { bots, runBot, runReplay, type RunResult } from '../src/sim/runner';
+import { botsFor, runBot, runReplay, type RunResult } from '../src/sim/runner';
 import { buildWorld, loadBalance } from '../src/sim/world';
 
 const args = process.argv.slice(2);
@@ -26,6 +26,7 @@ if (replayPath) {
 }
 
 const seeds = Number(opt('seeds') ?? 20);
+const bots = botsFor(world);
 const botNames = opt('bot') ? [opt('bot')!] : Object.keys(bots);
 
 interface Report {

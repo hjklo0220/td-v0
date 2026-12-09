@@ -15,6 +15,13 @@
       #msg { min-height: 22px; color: #f0c060; margin-top: 6px; }
       canvas { border: 1px solid #333; cursor: crosshair; }
       #help { color: #8a96a3; font-size: 13px; margin-top: 8px; }
+      #towers { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; justify-content: center; }
+      .tower-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 150px; text-align: left; }
+      .tower-btn .row { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+      .tower-btn .swatch { width: 12px; height: 12px; border-radius: 2px; }
+      .tower-btn .desc { font-size: 12px; color: #9aa7b4; }
+      .tower-btn.selected { border-color: #f0c060; box-shadow: 0 0 0 1px #f0c060; }
+      .tower-btn.poor .cost { color: #e07070; }
     </style>
   </head>
   <body>
@@ -27,9 +34,10 @@
       <button id="btn-replay">리플레이 저장</button>
       <button id="btn-restart">재시작 (R)</button>
     </div>
+    <div id="towers"></div>
     <canvas id="game"></canvas>
     <div id="msg"></div>
-    <div id="help">빈 칸을 클릭해서 타워를 짓고, 준비되면 다음 웨이브를 시작하세요.</div>
+    <div id="help">1/2/3으로 타워를 고르고 빈 칸을 클릭해서 지으세요. 적마다 약점이 다릅니다.</div>
     <script type="module" src="main.js"></script>
   </body>
 </html>
