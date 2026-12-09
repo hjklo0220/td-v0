@@ -1,6 +1,7 @@
 // Headless balance report.
 //   npm run sim                         -> all bots x 20 seeds, table
 //   npm run sim -- --seeds 50 --json    -> machine-readable
+//   npm run sim -- --markdown           -> table for CI job summary
 //   npm run sim -- --replay replays/x.json
 import { readFileSync } from 'node:fs';
 import { bots, runBot, runReplay, type RunResult } from '../src/sim/runner';
@@ -57,4 +58,9 @@ const reports: Report[] = botNames.map((name) => {
 });
 
 if (flag('json')) console.log(JSON.stringify(reports, null, 2));
-else console.table(reports);
+else if (flag('markdown')) {
+  const cols = Object.keys(reports[0]) as (keyof Report)[];
+  console.log(`### Balance report (${seeds} seeds)\n`);
+  console.log(`| ${cols.join(' | ')} |\n| ${cols.map(() => '---').join(' | ')} |`);
+  for (const r of reports) console.log(`| ${cols.map((c) => r[c]).join(' | ')} |`);
+} else console.table(reports);
