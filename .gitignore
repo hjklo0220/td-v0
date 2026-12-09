@@ -1,0 +1,5 @@
+node_modules/
+web/main.js
+web/main.js.map
+replays/*.json
+!replays/.gitkeep

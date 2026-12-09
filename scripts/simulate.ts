@@ -1,0 +1,60 @@
+// Headless balance report.
+//   npm run sim                         -> all bots x 20 seeds, table
+//   npm run sim -- --seeds 50 --json    -> machine-readable
+//   npm run sim -- --replay replays/x.json
+import { readFileSync } from 'node:fs';
+import { bots, runBot, runReplay, type RunResult } from '../src/sim/runner';
+import { buildWorld, loadBalance } from '../src/sim/world';
+
+const args = process.argv.slice(2);
+const opt = (name: string) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const flag = (name: string) => args.includes(`--${name}`);
+
+const balance = loadBalance(JSON.parse(readFileSync(opt('balance') ?? 'data/balance.json', 'utf8')));
+const world = buildWorld(balance);
+
+const replayPath = opt('replay');
+if (replayPath) {
+  const data = JSON.parse(readFileSync(replayPath, 'utf8'));
+  const result = runReplay(world, data.log);
+  console.log(JSON.stringify({ replay: replayPath, recorded: data.summary, simulated: result }, null, 2));
+  process.exit(0);
+}
+
+const seeds = Number(opt('seeds') ?? 20);
+const botNames = opt('bot') ? [opt('bot')!] : Object.keys(bots);
+
+interface Report {
+  bot: string;
+  runs: number;
+  winRate: number;
+  avgWavesCleared: number;
+  avgLivesLeft: number;
+  avgLeaks: number;
+  minLives: number;
+}
+
+const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const round = (n: number) => Math.round(n * 100) / 100;
+
+const reports: Report[] = botNames.map((name) => {
+  const bot = bots[name];
+  if (!bot) throw new Error(`unknown bot ${name}; have ${Object.keys(bots).join(', ')}`);
+  const results: RunResult[] = [];
+  for (let seed = 1; seed <= seeds; seed++) results.push(runBot(world, bot, seed).result);
+  return {
+    bot: name,
+    runs: results.length,
+    winRate: round(results.filter((r) => r.won).length / results.length),
+    avgWavesCleared: round(avg(results.map((r) => r.wavesCleared))),
+    avgLivesLeft: round(avg(results.map((r) => r.lives))),
+    avgLeaks: round(avg(results.map((r) => r.leaks))),
+    minLives: Math.min(...results.map((r) => r.lives)),
+  };
+});
+
+if (flag('json')) console.log(JSON.stringify(reports, null, 2));
+else console.table(reports);

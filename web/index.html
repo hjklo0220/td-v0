@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TD v0</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; background: #14181c; color: #e6e6e6; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+      #hud { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+      .stat { font-variant-numeric: tabular-nums; font-size: 18px; }
+      button { background: #2a3440; color: #e6e6e6; border: 1px solid #44525f; border-radius: 6px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
+      button:hover:not(:disabled) { background: #354250; }
+      button:disabled { opacity: 0.4; cursor: default; }
+      #msg { min-height: 22px; color: #f0c060; margin-top: 6px; }
+      canvas { border: 1px solid #333; cursor: crosshair; }
+      #help { color: #8a96a3; font-size: 13px; margin-top: 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="hud">
+      <span class="stat">💰 <span id="gold"></span></span>
+      <span class="stat">❤️ <span id="lives"></span></span>
+      <span class="stat">🌊 <span id="wave"></span></span>
+      <button id="btn-wave">다음 웨이브 (Space)</button>
+      <button id="btn-speed">속도 x1 (F)</button>
+      <button id="btn-replay">리플레이 저장</button>
+      <button id="btn-restart">재시작 (R)</button>
+    </div>
+    <canvas id="game"></canvas>
+    <div id="msg"></div>
+    <div id="help">빈 칸을 클릭해서 타워를 짓고, 준비되면 다음 웨이브를 시작하세요.</div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

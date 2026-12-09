@@ -1,0 +1,18 @@
+{
+  "grid": { "cols": 16, "rows": 10 },
+  "path": [[-1, 2], [3, 2], [3, 7], [8, 7], [8, 1], [12, 1], [12, 8], [16, 8]],
+  "economy": { "startGold": 120, "startLives": 20 },
+  "towers": {
+    "arrow": { "name": "화살탑", "cost": 50, "range": 2.5, "damage": 10, "fireRate": 1.5, "color": "#4fa3e0" }
+  },
+  "enemies": {
+    "grunt": { "name": "졸병", "hp": 40, "speed": 1.6, "reward": 8, "leakDamage": 1, "radius": 0.22, "color": "#e05a4f" }
+  },
+  "waves": [
+    { "groups": [{ "enemy": "grunt", "count": 8, "interval": 1.0 }] },
+    { "groups": [{ "enemy": "grunt", "count": 12, "interval": 0.8 }] },
+    { "groups": [{ "enemy": "grunt", "count": 15, "interval": 0.7, "hpScale": 1.3 }] },
+    { "groups": [{ "enemy": "grunt", "count": 20, "interval": 0.6, "hpScale": 1.6 }] },
+    { "groups": [{ "enemy": "grunt", "count": 30, "interval": 0.5, "hpScale": 2.0 }] }
+  ]
+}

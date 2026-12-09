@@ -1,0 +1,202 @@
+// Browser shell: input, fixed-timestep loop, canvas rendering. No game rules live here.
+import balanceJson from '../../data/balance.json';
+import { applyCommand, buildError, isOver, newState, step } from '../sim/sim';
+import type { Command, GameState } from '../sim/types';
+import { DT, buildWorld, cellKey, loadBalance, posAt } from '../sim/world';
+
+const TILE = 48;
+const balance = loadBalance(balanceJson);
+const world = buildWorld(balance);
+const { cols, rows } = balance.grid;
+const towerKind = Object.keys(balance.towers)[0];
+
+let state: GameState = newState(world);
+let speed = 1;
+let acc = 0;
+let last = performance.now();
+let hover: { x: number; y: number } | null = null;
+let shots: { x1: number; y1: number; x2: number; y2: number; ttl: number }[] = [];
+let msgTimer = 0;
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = $<HTMLCanvasElement>('game');
+canvas.width = cols * TILE;
+canvas.height = rows * TILE;
+const ctx = canvas.getContext('2d')!;
+
+function say(text: string) {
+  $('msg').textContent = text;
+  msgTimer = 2.5;
+}
+
+function act(cmd: Command) {
+  const r = applyCommand(world, state, cmd);
+  if (!r.ok) say(r.reason);
+  return r.ok;
+}
+
+function restart() {
+  state = newState(world);
+  shots = [];
+  say('새 게임');
+}
+
+// ---- input ----
+function cellAt(e: MouseEvent) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: Math.floor(((e.clientX - r.left) / r.width) * cols),
+    y: Math.floor(((e.clientY - r.top) / r.height) * rows),
+  };
+}
+canvas.addEventListener('mousemove', (e) => (hover = cellAt(e)));
+canvas.addEventListener('mouseleave', () => (hover = null));
+// Use the click's own position: touch and synthetic clicks fire no mousemove first.
+canvas.addEventListener('click', (e) => {
+  const c = (hover = cellAt(e));
+  act({ type: 'build', tower: towerKind, x: c.x, y: c.y });
+});
+$('btn-wave').addEventListener('click', () => act({ type: 'startWave' }));
+$('btn-speed').addEventListener('click', cycleSpeed);
+$('btn-restart').addEventListener('click', restart);
+$('btn-replay').addEventListener('click', downloadReplay);
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    act({ type: 'startWave' });
+  } else if (e.code === 'KeyF') cycleSpeed();
+  else if (e.code === 'KeyR') restart();
+});
+
+function cycleSpeed() {
+  speed = speed === 1 ? 2 : speed === 2 ? 4 : 1;
+  $('btn-speed').textContent = `속도 x${speed} (F)`;
+}
+
+function downloadReplay() {
+  const data = {
+    version: 1,
+    savedAt: new Date().toISOString(),
+    summary: { phase: state.phase, wavesStarted: state.wavesStarted, lives: state.lives, gold: state.gold, ...state.stats },
+    log: state.log,
+  };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = `replay-${Date.now()}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ---- loop ----
+function frame(now: number) {
+  const dt = Math.min(0.25, (now - last) / 1000);
+  last = now;
+  acc += dt * speed;
+  while (acc >= DT) {
+    step(world, state);
+    for (const ev of state.events) {
+      if (ev.type === 'shot') shots.push({ ...ev, ttl: 0.08 });
+      else if (ev.type === 'waveCleared' && state.phase === 'build') say(`웨이브 ${ev.wave} 클리어!`);
+    }
+    acc -= DT;
+  }
+  shots = shots.filter((s) => (s.ttl -= dt) > 0);
+  if (msgTimer > 0 && (msgTimer -= dt) <= 0) $('msg').textContent = '';
+  draw();
+  hud();
+  requestAnimationFrame(frame);
+}
+
+function hud() {
+  $('gold').textContent = String(state.gold);
+  $('lives').textContent = String(state.lives);
+  $('wave').textContent = `${state.wavesStarted} / ${balance.waves.length}`;
+  ($('btn-wave') as HTMLButtonElement).disabled = state.phase !== 'build';
+}
+
+// ---- render ----
+function draw() {
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < cols; x++) {
+      ctx.fillStyle = world.pathCells.has(cellKey(x, y)) ? '#8a7350' : (x + y) % 2 ? '#2f4a2c' : '#2b4429';
+      ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+    }
+
+  if (hover && !isOver(state)) {
+    const ok = buildError(world, state, towerKind, hover.x, hover.y) === null;
+    const def = balance.towers[towerKind];
+    ctx.fillStyle = ok ? 'rgba(120,220,120,0.35)' : 'rgba(230,80,80,0.35)';
+    ctx.fillRect(hover.x * TILE, hover.y * TILE, TILE, TILE);
+    if (ok) circle((hover.x + 0.5) * TILE, (hover.y + 0.5) * TILE, def.range * TILE, 'rgba(255,255,255,0.5)', false);
+  }
+
+  for (const t of state.towers) {
+    const def = balance.towers[t.kind];
+    ctx.fillStyle = def.color;
+    ctx.fillRect(t.x * TILE + 8, t.y * TILE + 8, TILE - 16, TILE - 16);
+    if (hover && hover.x === t.x && hover.y === t.y)
+      circle((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, def.range * TILE, 'rgba(255,255,255,0.5)', false);
+  }
+
+  for (const e of state.enemies) {
+    const def = balance.enemies[e.kind];
+    const p = posAt(world, e.dist);
+    const px = p.x * TILE;
+    const py = p.y * TILE;
+    circle(px, py, def.radius * TILE, def.color, true);
+    const w = TILE * 0.6;
+    ctx.fillStyle = '#300';
+    ctx.fillRect(px - w / 2, py - def.radius * TILE - 8, w, 4);
+    ctx.fillStyle = '#4f4';
+    ctx.fillRect(px - w / 2, py - def.radius * TILE - 8, w * Math.max(0, e.hp / e.maxHp), 4);
+  }
+
+  ctx.strokeStyle = '#fff6b0';
+  ctx.lineWidth = 2;
+  for (const s of shots) {
+    ctx.beginPath();
+    ctx.moveTo(s.x1 * TILE, s.y1 * TILE);
+    ctx.lineTo(s.x2 * TILE, s.y2 * TILE);
+    ctx.stroke();
+  }
+
+  if (isOver(state)) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = state.phase === 'won' ? '#8f8' : '#f88';
+    ctx.font = 'bold 40px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(state.phase === 'won' ? '승리!' : '패배...', canvas.width / 2, canvas.height / 2);
+    ctx.font = '18px system-ui';
+    ctx.fillStyle = '#ddd';
+    ctx.fillText('R 키로 재시작', canvas.width / 2, canvas.height / 2 + 36);
+  }
+}
+
+function circle(x: number, y: number, r: number, color: string, fill: boolean) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  if (fill) {
+    ctx.fillStyle = color;
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
+// Debug hook so an agent (or you, in devtools) can inspect and drive the game.
+(window as unknown as { __td: unknown }).__td = {
+  get state() {
+    return state;
+  },
+  world,
+  act,
+  restart,
+  setSpeed: (n: number) => {
+    speed = n;
+  },
+};
+
+requestAnimationFrame(frame);

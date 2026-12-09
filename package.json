@@ -1,0 +1,20 @@
+{
+  "name": "td-v0",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "esbuild src/game/main.ts --bundle --sourcemap --outdir=web --servedir=web --serve=5173 --watch",
+    "build": "tsc --noEmit && esbuild src/game/main.ts --bundle --minify --outdir=web",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/sim.test.ts tests/balance.test.ts",
+    "sim": "tsx scripts/simulate.ts",
+    "check": "npm run typecheck && npm test && npm run sim"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
