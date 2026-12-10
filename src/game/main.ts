@@ -1,7 +1,7 @@
 // Browser shell: input, fixed-timestep loop, canvas rendering. No game rules live here.
 import balanceJson from '../../data/balance.json';
 import { applyCommand, buildError, effectiveArmor, isOver, newState, step } from '../sim/sim';
-import type { Command, GameState } from '../sim/types';
+import type { Command, GameState, TowerDef } from '../sim/types';
 import { DT, TICKS_PER_SECOND, buildWorld, cellKey, loadBalance, posAt } from '../sim/world';
 
 const TILE = 48;
@@ -163,7 +163,7 @@ function draw() {
     const def = balance.towers[towerKind];
     ctx.fillStyle = ok ? 'rgba(120,220,120,0.35)' : 'rgba(230,80,80,0.35)';
     ctx.fillRect(hover.x * TILE, hover.y * TILE, TILE, TILE);
-    if (ok) circle((hover.x + 0.5) * TILE, (hover.y + 0.5) * TILE, def.range * TILE, 'rgba(255,255,255,0.5)', false);
+    if (ok) rangeRings(hover.x, hover.y, def);
   }
 
   for (const t of state.towers) {
@@ -175,8 +175,7 @@ function draw() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(def.name[0], (t.x + 0.5) * TILE, (t.y + 0.5) * TILE + 1);
-    if (hover && hover.x === t.x && hover.y === t.y)
-      circle((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, def.range * TILE, 'rgba(255,255,255,0.5)', false);
+    if (hover && hover.x === t.x && hover.y === t.y) rangeRings(t.x, t.y, def);
   }
 
   for (const e of state.enemies) {
@@ -233,6 +232,12 @@ function draw() {
     ctx.fillStyle = '#ddd';
     ctx.fillText('R 키로 재시작', canvas.width / 2, canvas.height / 2 + 36);
   }
+}
+
+/** Range circle, plus a red inner circle for the dead zone of long-range towers. */
+function rangeRings(x: number, y: number, def: TowerDef) {
+  circle((x + 0.5) * TILE, (y + 0.5) * TILE, def.range * TILE, 'rgba(255,255,255,0.5)', false);
+  if (def.minRange) circle((x + 0.5) * TILE, (y + 0.5) * TILE, def.minRange * TILE, 'rgba(255,110,110,0.7)', false);
 }
 
 function circle(x: number, y: number, r: number, color: string, fill: boolean) {

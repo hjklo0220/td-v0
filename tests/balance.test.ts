@@ -7,9 +7,10 @@
 //   - "wants strategy" (2026-12-10)    -> no single tower kind may win on its own
 //   - agent playtest (2026-12-10)      -> difficulty is a curve, not one cliff wave
 //   - jun, stun/shred direction (2026-12-11) -> shred + arrow must beat either alone; timed waves always end
+//   - jun, "still too simple" x2 (2026-12-11) -> many tower combos win, every tower is in one, many cells worth building
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { botsFor, comboBot, lossProfile, runBot, type Bot, type RunResult } from '../src/sim/runner';
+import { botsFor, comboBot, goodCells, lossProfile, runBot, towerCombos, type Bot, type RunResult } from '../src/sim/runner';
 import { realWorld } from './helpers';
 
 const world = realWorld();
@@ -25,7 +26,7 @@ function runs(bot: string, impl: Bot = bots[bot]): RunResult[] {
   }
   return cache.get(bot)!;
 }
-const winRate = (bot: string) => runs(bot).filter((r) => r.won).length / SEEDS;
+const winRate = (bot: string, impl?: Bot) => runs(bot, impl).filter((r) => r.won).length / SEEDS;
 const avgLives = (bot: string) => runs(bot).reduce((a, r) => a + r.lives, 0) / SEEDS;
 
 describe('difficulty band', () => {
@@ -81,5 +82,28 @@ describe('difficulty band', () => {
 
   it('every game ends (timed waves cannot stall forever)', () => {
     for (const b of Object.keys(bots)) assert.equal(runs(b).filter((r) => r.timedOut).length, 0, b);
+  });
+
+  describe('strategy diversity', () => {
+    // From jun (2026-12-11), second time "too simple": many strategies should work, not one recipe.
+    const winning = () =>
+      towerCombos(world).filter((c) => winRate(`combo-${c.join('+')}`, comboBot(c)) >= 0.5);
+
+    it('at least 6 different 2-3 tower combos win half the time or more', () => {
+      const w = winning();
+      assert.ok(w.length >= 6, `only ${w.length} winning combos: ${w.map((c) => c.join('+')).join(', ')}`);
+    });
+
+    it('every tower is part of at least one winning combo (no dead towers)', () => {
+      const used = new Set(winning().flat());
+      const dead = Object.keys(world.balance.towers).filter((k) => !used.has(k));
+      assert.deepEqual(dead, []);
+    });
+
+    it('many cells are worth building on (placement is a decision)', () => {
+      // v0.3 had about 10 strong cells, all hugging the path. Long range opens the second row.
+      const n = goodCells(world);
+      assert.ok(n >= 25, `only ${n} good cells`);
+    });
   });
 });

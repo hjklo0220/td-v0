@@ -7,6 +7,7 @@ export interface TowerDef {
   description: string;
   cost: number;
   range: number; // tiles
+  minRange?: number; // tiles; cannot target enemies closer than this (long-range towers want distance)
   damage: number; // per hit, before armor
   fireRate: number; // shots per second
   splash?: number; // tiles; if set, damages every enemy within this radius of the target

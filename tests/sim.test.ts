@@ -162,6 +162,27 @@ describe('tower effects', () => {
     for (let i = 0; i < TICKS_PER_SECOND * 20; i++) step(w, s);
     assert.equal(e.dist, d);
   });
+
+  it('minimum range: never fires at enemies closer than minRange', () => {
+    // Tower centre (4.5, 0.5), path along y = 1.5: an enemy right below is 1.0 away.
+    const sniper: TowerDef = { ...tw, range: 4, minRange: 1.2, fireRate: 60 };
+    const w = buildWorld({ ...base(sniper), waves: [{ groups: [{ enemy: 'e', count: 1, interval: 1 }] }] });
+    const s = newState(w);
+    applyCommand(w, s, { type: 'build', tower: 't', x: 4, y: 0 });
+    applyCommand(w, s, { type: 'startWave' });
+    let shots = 0;
+    let closeShots = 0;
+    for (let i = 0; i < TICKS_PER_SECOND * 12 && s.phase === 'wave'; i++) {
+      step(w, s);
+      for (const ev of s.events)
+        if (ev.type === 'shot') {
+          shots++;
+          if (Math.hypot(ev.x2 - ev.x1, ev.y2 - ev.y1) < 1.2) closeShots++;
+        }
+    }
+    assert.ok(shots > 0, 'fires at distant enemies');
+    assert.equal(closeShots, 0);
+  });
 });
 
 describe('wave timer', () => {

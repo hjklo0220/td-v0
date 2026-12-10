@@ -74,15 +74,45 @@ function buildableCells(world: World, s: GameState, tower: string): [number, num
 
 /** How much of the path (in samples) a tower at (x,y) would cover. */
 function coverage(world: World, tower: string, x: number, y: number): number {
-  const r = world.balance.towers[tower].range;
+  const { range: r, minRange: m = 0 } = world.balance.towers[tower];
   let n = 0;
   for (let d = 0; d <= world.totalLen; d += 0.25) {
     const p = posAt(world, d);
     const dx = p.x - (x + 0.5);
     const dy = p.y - (y + 0.5);
-    if (dx * dx + dy * dy <= r * r) n++;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= r * r && d2 >= m * m) n++;
   }
   return n;
+}
+
+/**
+ * Cells where at least one tower kind covers >= `share` of the best coverage that kind can get.
+ * A rough count of "places worth building": more means placement is a real decision.
+ */
+export function goodCells(world: World, share = 0.7): number {
+  const { cols, rows } = world.balance.grid;
+  const good = new Set<string>();
+  for (const k of Object.keys(world.balance.towers)) {
+    const scores: [string, number][] = [];
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++) if (!world.pathCells.has(`${x},${y}`)) scores.push([`${x},${y}`, coverage(world, k, x, y)]);
+    const best = Math.max(...scores.map((s) => s[1]));
+    for (const [c, v] of scores) if (v >= share * best) good.add(c);
+  }
+  return good.size;
+}
+
+/** Every combination of 2 or 3 tower kinds. */
+export function towerCombos(world: World): string[][] {
+  const k = Object.keys(world.balance.towers);
+  const out: string[][] = [];
+  for (let i = 0; i < k.length; i++)
+    for (let j = i + 1; j < k.length; j++) {
+      out.push([k[i], k[j]]);
+      for (let l = j + 1; l < k.length; l++) out.push([k[i], k[j], k[l]]);
+    }
+  return out;
 }
 
 /** Build one `tower` on the buildable cell covering the most path (ties broken by rng). */

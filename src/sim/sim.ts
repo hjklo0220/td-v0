@@ -164,7 +164,9 @@ export function step(world: World, s: GameState): void {
       const p = posAt(world, e.dist);
       const dx = p.x - cx;
       const dy = p.y - cy;
-      if (dx * dx + dy * dy <= def.range * def.range && (!target || e.dist > target.dist)) target = e;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > def.range * def.range || d2 < (def.minRange ?? 0) ** 2) continue;
+      if (!target || e.dist > target.dist) target = e;
     }
     if (!target) continue;
     t.cooldown = 1 / def.fireRate;

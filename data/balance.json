@@ -30,6 +30,11 @@
       "description": "맞은 적의 방어력 감소 (중첩). 다른 타워와 함께",
       "cost": 55, "range": 2.4, "damage": 2, "fireRate": 2.0,
       "shred": { "amount": 2, "maxStacks": 2, "duration": 2.5 }, "color": "#80d050"
+    },
+    "sniper": {
+      "name": "저격탑",
+      "description": "아주 먼 거리, 강한 한 방. 가까운 적은 못 쏨",
+      "cost": 95, "range": 4.5, "minRange": 1.6, "damage": 32, "fireRate": 0.45, "color": "#d070c0"
     }
   },
   "enemies": {
@@ -42,13 +47,13 @@
     { "groups": [{ "enemy": "grunt", "count": 12, "interval": 0.9, "hpScale": 0.8 }], "timeLimit": 30 },
     { "groups": [{ "enemy": "runner", "count": 10, "interval": 0.7 }, { "enemy": "brute", "count": 2, "interval": 3, "delay": 5, "hpScale": 0.8 }], "timeLimit": 30 },
     { "groups": [{ "enemy": "brute", "count": 3, "interval": 2.5, "hpScale": 0.85 }, { "enemy": "grunt", "count": 10, "interval": 0.8, "delay": 2 }], "timeLimit": 30 },
-    { "groups": [{ "enemy": "runner", "count": 18, "interval": 0.4 }, { "enemy": "brute", "count": 3, "interval": 3, "delay": 4 }], "timeLimit": 26 },
-    { "groups": [{ "enemy": "grunt", "count": 30, "interval": 0.3, "hpScale": 1.75 }], "timeLimit": 26 },
-    { "groups": [{ "enemy": "brute", "count": 8, "interval": 1.5, "hpScale": 1.5 }, { "enemy": "runner", "count": 14, "interval": 0.5, "delay": 3, "hpScale": 1.63 }], "timeLimit": 26 },
+    { "groups": [{ "enemy": "runner", "count": 18, "interval": 0.4, "hpScale": 1.2 }, { "enemy": "brute", "count": 3, "interval": 3, "delay": 4 }], "timeLimit": 26 },
+    { "groups": [{ "enemy": "grunt", "count": 30, "interval": 0.3, "hpScale": 2.05 }], "timeLimit": 26 },
+    { "groups": [{ "enemy": "brute", "count": 8, "interval": 1.5, "hpScale": 1.4 }, { "enemy": "runner", "count": 14, "interval": 0.5, "delay": 3, "hpScale": 1.63 }], "timeLimit": 26 },
     { "groups": [
-      { "enemy": "grunt", "count": 25, "interval": 0.4, "hpScale": 2.13 },
-      { "enemy": "runner", "count": 20, "interval": 0.45, "delay": 2, "hpScale": 1.88 },
-      { "enemy": "brute", "count": 8, "interval": 1.6, "delay": 4, "hpScale": 1.75 }
+      { "enemy": "grunt", "count": 25, "interval": 0.4, "hpScale": 2.02 },
+      { "enemy": "runner", "count": 20, "interval": 0.45, "delay": 2, "hpScale": 1.79 },
+      { "enemy": "brute", "count": 8, "interval": 1.6, "delay": 4, "hpScale": 1.66 }
     ], "timeLimit": 26 }
   ]
 }
