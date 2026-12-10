@@ -11,6 +11,13 @@ export interface TowerDef {
   fireRate: number; // shots per second
   splash?: number; // tiles; if set, damages every enemy within this radius of the target
   slow?: { factor: number; duration: number }; // speed multiplier and seconds, applied to every enemy hit
+  // Every `every`-th shot stuns everything it hits for `duration` seconds. Stuns from many towers
+  // add up in time, so enough stun can hold an enemy in place indefinitely. That is by design:
+  // the wave timer is what keeps it from trivializing the game.
+  stun?: { every: number; duration: number };
+  // Each hit lowers armor by `amount` (stacking up to `maxStacks` hits) for `duration` seconds.
+  // Armor may go negative, which makes every hit deal extra damage.
+  shred?: { amount: number; maxStacks: number; duration: number };
   color: string;
 }
 
@@ -35,6 +42,9 @@ export interface SpawnGroup {
 
 export interface WaveDef {
   groups: SpawnGroup[];
+  // Seconds after this wave starts when the next wave starts on its own, even if enemies remain.
+  // Omit for no timer: the next wave waits for a clear field and the player's start command.
+  timeLimit?: number;
 }
 
 export interface Balance {
@@ -58,11 +68,15 @@ export interface LoggedCommand {
 export interface Enemy {
   id: number;
   kind: string;
+  wave: number; // 0-based index of the wave that spawned it
   hp: number;
   maxHp: number;
   dist: number; // tiles travelled along the path
   slowFactor: number; // speed multiplier while tick < slowUntil
   slowUntil: number; // tick
+  stunUntil: number; // tick; no movement while tick < stunUntil
+  shred: number; // armor reduction while tick < shredUntil
+  shredUntil: number; // tick
 }
 
 export interface Tower {
@@ -71,6 +85,7 @@ export interface Tower {
   x: number;
   y: number;
   cooldown: number; // seconds until it can fire
+  shots: number; // shots fired so far (drives stun.every)
 }
 
 export type Phase = 'build' | 'wave' | 'won' | 'lost';
@@ -80,7 +95,8 @@ export type GameEvent =
   | { type: 'splash'; x: number; y: number; r: number }
   | { type: 'kill'; enemyId: number; reward: number }
   | { type: 'leak'; enemyId: number }
-  | { type: 'waveCleared'; wave: number }
+  | { type: 'waveStart'; wave: number; auto: boolean } // 1-based; auto = started by the previous wave's timer
+  | { type: 'waveCleared'; wave: number } // 1-based; every enemy of that wave is dead or leaked
   | { type: 'gameOver'; won: boolean };
 
 export interface GameState {
@@ -89,12 +105,14 @@ export interface GameState {
   gold: number;
   lives: number;
   wavesStarted: number;
+  waveDeadline: number | null; // tick when the next wave auto-starts, if the latest wave has a timer
+  waveRemaining: number[]; // per wave: enemies not yet dead or leaked (queued ones included)
   enemies: Enemy[];
   towers: Tower[];
   nextId: number;
-  spawnQueue: { at: number; kind: string; hpScale: number }[];
+  spawnQueue: { at: number; kind: string; hpScale: number; wave: number }[];
   events: GameEvent[]; // events produced by the latest step/command; cleared at the start of each step
-  stats: { kills: number; leaks: number; goldSpent: number };
+  stats: { kills: number; leaks: number; goldSpent: number; livesLostByWave: number[] };
   log: LoggedCommand[]; // every accepted command, for deterministic replay
 }
 

@@ -1,8 +1,8 @@
 // Browser shell: input, fixed-timestep loop, canvas rendering. No game rules live here.
 import balanceJson from '../../data/balance.json';
-import { applyCommand, buildError, isOver, newState, step } from '../sim/sim';
+import { applyCommand, buildError, effectiveArmor, isOver, newState, step } from '../sim/sim';
 import type { Command, GameState } from '../sim/types';
-import { DT, buildWorld, cellKey, loadBalance, posAt } from '../sim/world';
+import { DT, TICKS_PER_SECOND, buildWorld, cellKey, loadBalance, posAt } from '../sim/world';
 
 const TILE = 48;
 const balance = loadBalance(balanceJson);
@@ -94,7 +94,10 @@ window.addEventListener('keydown', (e) => {
 });
 
 function cycleSpeed() {
-  speed = speed === 1 ? 2 : speed === 2 ? 4 : 1;
+  setSpeed(speed === 1 ? 2 : speed === 2 ? 4 : 1);
+}
+function setSpeed(n: number) {
+  speed = n;
   $('btn-speed').textContent = `속도 x${speed} (F)`;
 }
 
@@ -123,6 +126,7 @@ function frame(now: number) {
       if (ev.type === 'shot') shots.push({ ...ev, color: balance.towers[ev.tower].color, ttl: 0.08 });
       else if (ev.type === 'splash') rings.push({ ...ev, ttl: 0.2 });
       else if (ev.type === 'waveCleared' && state.phase === 'build') say(`웨이브 ${ev.wave} 클리어!`);
+      else if (ev.type === 'waveStart' && ev.auto) say(`시간 초과! 웨이브 ${ev.wave} 시작`);
     }
     acc -= DT;
   }
@@ -138,6 +142,10 @@ function hud() {
   $('gold').textContent = String(state.gold);
   $('lives').textContent = String(state.lives);
   $('wave').textContent = `${state.wavesStarted} / ${balance.waves.length}`;
+  const timed = state.phase === 'wave' && state.waveDeadline !== null && state.wavesStarted < balance.waves.length;
+  const left = timed ? Math.max(0, Math.ceil((state.waveDeadline! - state.tick) / TICKS_PER_SECOND)) : 0;
+  $('timer').textContent = timed ? `⏱ ${left}s` : '';
+  $('timer').style.color = timed && left <= 5 ? '#f88' : '';
   ($('btn-wave') as HTMLButtonElement).disabled = state.phase !== 'build';
   towerButtons.forEach((b, i) => b.classList.toggle('poor', balance.towers[towerKinds[i]].cost > state.gold));
 }
@@ -179,6 +187,22 @@ function draw() {
     circle(px, py, def.radius * TILE, def.color, true);
     if (def.armor) circle(px, py, def.radius * TILE - 2, '#e6e6e6', false);
     if (state.tick < e.slowUntil) circle(px, py, def.radius * TILE + 3, '#a0e8f0', false);
+    if (state.tick < e.shredUntil) {
+      // shredded: green ring + current armor, so "armor went negative" is visible
+      circle(px, py, def.radius * TILE + 6, '#80d050', false);
+      ctx.fillStyle = '#b0f080';
+      ctx.font = 'bold 11px system-ui';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`🛡${effectiveArmor(world, state, e)}`, px + def.radius * TILE + 4, py + 8);
+    }
+    if (state.tick < e.stunUntil) {
+      ctx.fillStyle = '#ffe040';
+      ctx.font = 'bold 13px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', px, py - def.radius * TILE - 14);
+    }
     const w = TILE * 0.6;
     ctx.fillStyle = '#300';
     ctx.fillRect(px - w / 2, py - def.radius * TILE - 8, w, 4);
@@ -232,9 +256,7 @@ function circle(x: number, y: number, r: number, color: string, fill: boolean) {
   world,
   act,
   restart,
-  setSpeed: (n: number) => {
-    speed = n;
-  },
+  setSpeed,
 };
 
 requestAnimationFrame(frame);

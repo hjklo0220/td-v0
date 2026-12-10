@@ -8,13 +8,13 @@
   - 랜덤이 필요하면 시드 기반 RNG(`mulberry32`)를 상태/러너에 넣어서 쓸 것.
 - `src/game/main.ts`: 브라우저 셸(입력, 렌더링, 루프). **게임 규칙을 여기 넣지 말 것.**
 - `data/balance.json`: 모든 수치. 코드에 매직 넘버로 밸런스 값을 넣지 말 것.
-- `src/sim/runner.ts`: 헤드리스 봇과 리플레이 러너. `botsFor(world)`가 `idle`, `random`, `mixed`(잘하는 플레이어 대용), 타워 종류별 `only-<kind>`를 만든다. 타워를 추가하면 `only-*` 봇과 "지배적 타워 없음" 게이트가 자동으로 따라온다.
+- `src/sim/runner.ts`: 헤드리스 봇과 리플레이 러너. `botsFor(world)`가 `idle`, `random`, `mixed`(잘하는 플레이어 대용), 타워 종류별 `only-<kind>`를 만든다. 타워를 추가하면 `only-*` 봇과 "지배적 타워 없음" 게이트가 자동으로 따라온다. 봇은 건설 단계와 웨이브 도중(1초마다) 모두 호출된다. `comboBot([...])`으로 특정 조합을 측정.
 - `tests/`: `sim.test.ts`(규칙, 결정성), `balance.test.ts`(난이도 밴드 게이트). 각 게이트 위에 그 게이트를 만든 피드백 출처를 적는다.
 
 ## 명령어
 - `npm run dev`: http://localhost:5173 개발 서버 (esbuild)
 - `npm run check`: 타입체크 + 테스트 + 밸런스 리포트. **작업 끝나면 항상 실행하고 결과를 보고할 것.**
-- `npm run sim -- --seeds 50 --json`: 밸런스 지표 JSON
+- `npm run sim -- --seeds 50 --json`: 밸런스 지표 JSON. `peakWave`(손실이 가장 큰 웨이브와 비중), `lateLoss`(마지막 2웨이브 손실), `timeouts` 포함
 - `npm run sim -- --replay replays/<file>.json`: 사용자 플레이 리플레이 재현
 
 ## 검증 규칙

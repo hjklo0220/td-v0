@@ -27,6 +27,8 @@ export interface RunResult {
   kills: number;
   leaks: number;
   ticks: number;
+  livesLostByWave: number[]; // lives lost to leaks, by the wave the leaking enemy came from
+  timedOut: boolean; // hit MAX_TICKS without the game ending
 }
 
 function summarize(world: World, s: GameState, wavesCleared: number): RunResult {
@@ -40,6 +42,8 @@ function summarize(world: World, s: GameState, wavesCleared: number): RunResult 
     kills: s.stats.kills,
     leaks: s.stats.leaks,
     ticks: s.tick,
+    livesLostByWave: [...s.stats.livesLostByWave],
+    timedOut: !isOver(s) && s.tick >= MAX_TICKS,
   };
 }
 
@@ -50,7 +54,11 @@ export interface BotContext {
   act: (cmd: Command) => boolean;
 }
 
-/** A bot decides what to build during each build phase. It must not start the wave itself. */
+/**
+ * A bot decides what to build. It is called at the start of every build phase and once per second
+ * during waves (players can build mid-wave, and timed waves may overlap with no build phase between).
+ * It must not start waves itself.
+ */
 export type Bot = (ctx: BotContext) => void;
 
 function buildableCells(world: World, s: GameState, tower: string): [number, number][] {
@@ -105,14 +113,18 @@ const monoBot =
  * Stands in for a competent player who uses the counters. Saves gold rather than
  * buying an off-mix tower.
  */
-const mixedBot: Bot = (ctx) => {
-  const kinds = Object.keys(ctx.world.balance.towers);
-  for (;;) {
-    const count = (k: string) => ctx.state.towers.filter((t) => t.kind === k).length;
-    const next = [...kinds].sort((a, b) => count(a) - count(b))[0];
-    if (!buildBest(ctx, next)) return;
-  }
-};
+const mixedBot: Bot = (ctx) => comboBot(Object.keys(ctx.world.balance.towers))(ctx);
+
+/** Builds the given kinds in equal numbers. Used to measure how well towers work together. */
+export const comboBot =
+  (kinds: string[]): Bot =>
+  (ctx) => {
+    for (;;) {
+      const count = (k: string) => ctx.state.towers.filter((t) => t.kind === k).length;
+      const next = [...kinds].sort((a, b) => count(a) - count(b))[0];
+      if (!buildBest(ctx, next)) return;
+    }
+  };
 
 export const bots: Record<string, Bot> = {
   /** Does nothing. Measures how hard the game is with zero effort. */
@@ -150,6 +162,8 @@ export function runBot(world: World, bot: Bot, seed: number): { result: RunResul
     if (state.phase === 'build') {
       bot({ world, state, rng, act });
       act({ type: 'startWave' });
+    } else if (state.phase === 'wave' && state.tick % TICKS_PER_SECOND === 0) {
+      bot({ world, state, rng, act });
     }
     step(world, state);
     for (const e of state.events) if (e.type === 'waveCleared') wavesCleared++;
@@ -169,4 +183,22 @@ export function runReplay(world: World, log: LoggedCommand[]): RunResult {
     for (const e of state.events) if (e.type === 'waveCleared') wavesCleared++;
   }
   return summarize(world, state, wavesCleared);
+}
+
+/**
+ * Where the difficulty sits across waves, summed over many runs. Used by the report and the
+ * "difficulty is a curve, not a cliff" gate.
+ */
+export function lossProfile(results: RunResult[]) {
+  const n = results[0]?.livesLostByWave.length ?? 0;
+  const byWave = Array.from({ length: n }, (_, w) => results.reduce((a, r) => a + r.livesLostByWave[w], 0));
+  const total = byWave.reduce((a, b) => a + b, 0);
+  const peakWave = byWave.indexOf(Math.max(...byWave));
+  return {
+    avgByWave: byWave.map((x) => x / results.length),
+    total,
+    peakWave,
+    peakShare: total === 0 ? 0 : byWave[peakWave] / total,
+    lateLoss: (byWave[n - 1] + (byWave[n - 2] ?? 0)) / results.length,
+  };
 }

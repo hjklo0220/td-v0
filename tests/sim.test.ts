@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { bots, runBot, runReplay } from '../src/sim/runner';
-import { applyCommand, newState, step } from '../src/sim/sim';
+import { applyCommand, effectiveArmor, newState, step } from '../src/sim/sim';
 import type { Balance, GameState, TowerDef } from '../src/sim/types';
 import { TICKS_PER_SECOND, buildWorld, type World } from '../src/sim/world';
 import { realWorld } from './helpers';
@@ -119,6 +119,93 @@ describe('tower effects', () => {
     d = e.dist;
     step(w, s);
     assert.ok(Math.abs(e.dist - d - 1 / TICKS_PER_SECOND) < 1e-9, 'back to full speed');
+  });
+
+  it('shred lowers armor per hit up to a cap, can go negative, then wears off', () => {
+    const shredder: TowerDef = { ...tw, damage: 10, fireRate: 60, shred: { amount: 3, maxStacks: 2, duration: 1 } };
+    const { w, s } = firstHit(base(shredder, { armor: 4 }));
+    const e = s.enemies[0];
+    assert.equal(e.maxHp - e.hp, 6, 'first hit uses full armor');
+    assert.equal(effectiveArmor(w, s, e), 1);
+    let hp = e.hp;
+    step(w, s); // 2nd hit: armor 1 -> 9 damage, then stacks to the cap (4 - 6 = -2)
+    assert.equal(hp - e.hp, 9);
+    hp = e.hp;
+    step(w, s); // capped: armor -2 -> 12 damage
+    assert.equal(hp - e.hp, 12);
+    assert.equal(effectiveArmor(w, s, e), -2);
+    s.towers = [];
+    for (let i = 0; i < TICKS_PER_SECOND; i++) step(w, s);
+    assert.equal(effectiveArmor(w, s, e), 4, 'shred wore off');
+  });
+
+  it('stun: every Nth shot stops movement for its duration', () => {
+    const stunner: TowerDef = { ...tw, damage: 1, fireRate: 1, stun: { every: 2, duration: 0.5 } };
+    const { w, s } = firstHit(base(stunner));
+    const e = s.enemies[0];
+    assert.ok(e.stunUntil <= s.tick, 'first shot does not stun');
+    while (s.towers[0].shots < 2) step(w, s);
+    const d = e.dist;
+    for (let i = 0; i < TICKS_PER_SECOND / 2 - 1; i++) step(w, s);
+    assert.equal(e.dist, d, 'held in place');
+    step(w, s);
+    step(w, s);
+    assert.ok(e.dist > d, 'moves again');
+  });
+
+  it('enough stun holds an enemy indefinitely (stuns add up, no immunity)', () => {
+    // Stuns every shot, 1s per stun, 2 shots/s: stun time grows faster than it runs out.
+    const lock: TowerDef = { ...tw, damage: 1, fireRate: 2, stun: { every: 1, duration: 1 } };
+    const { w, s } = firstHit(base(lock, { hp: 1e9 }));
+    const e = s.enemies[0];
+    const d = e.dist;
+    for (let i = 0; i < TICKS_PER_SECOND * 20; i++) step(w, s);
+    assert.equal(e.dist, d);
+  });
+});
+
+describe('wave timer', () => {
+  const timed = (limit: number | undefined): Balance => ({
+    ...tiny,
+    economy: { startGold: 0, startLives: 100 },
+    enemies: { e: { ...tiny.enemies.e, speed: 0.5, leakDamage: 1 } }, // 12s to cross
+    waves: [
+      { groups: [{ enemy: 'e', count: 1, interval: 1 }], timeLimit: limit },
+      { groups: [{ enemy: 'e', count: 2, interval: 1 }], timeLimit: limit },
+    ],
+  });
+
+  it('starts the next wave on its own when time runs out, even with enemies on the field', () => {
+    const w = buildWorld(timed(3));
+    const s = newState(w);
+    applyCommand(w, s, { type: 'startWave' });
+    for (let i = 0; i < 3 * TICKS_PER_SECOND; i++) step(w, s);
+    assert.equal(s.wavesStarted, 2);
+    assert.equal(s.enemies[0].wave, 0, 'wave 1 enemy still walking');
+    assert.equal(s.log.length, 1, 'auto start is a rule, not a logged command');
+  });
+
+  it('attributes leaked lives to the wave the enemy came from, and the game still ends', () => {
+    const w = buildWorld(timed(3));
+    const s = newState(w);
+    applyCommand(w, s, { type: 'startWave' });
+    const cleared: number[] = [];
+    for (let i = 0; i < TICKS_PER_SECOND * 60 && s.phase === 'wave'; i++) {
+      step(w, s);
+      for (const ev of s.events) if (ev.type === 'waveCleared') cleared.push(ev.wave);
+    }
+    assert.equal(s.phase, 'won');
+    assert.deepEqual(s.stats.livesLostByWave, [1, 2]);
+    assert.deepEqual(cleared, [1, 2]);
+  });
+
+  it('without a time limit the next wave waits for the player', () => {
+    const w = buildWorld(timed(undefined));
+    const s = newState(w);
+    applyCommand(w, s, { type: 'startWave' });
+    runUntilNotWave(w, s);
+    assert.equal(s.phase, 'build');
+    assert.equal(s.wavesStarted, 1);
   });
 });
 

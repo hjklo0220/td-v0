@@ -4,7 +4,7 @@
 //   npm run sim -- --markdown           -> table for CI job summary
 //   npm run sim -- --replay replays/x.json
 import { readFileSync } from 'node:fs';
-import { botsFor, runBot, runReplay, type RunResult } from '../src/sim/runner';
+import { botsFor, lossProfile, runBot, runReplay, type RunResult } from '../src/sim/runner';
 import { buildWorld, loadBalance } from '../src/sim/world';
 
 const args = process.argv.slice(2);
@@ -37,10 +37,21 @@ interface Report {
   avgLivesLeft: number;
   avgLeaks: number;
   minLives: number;
+  peakWave: string; // wave that costs the most lives, and its share of all lives lost
+  lateLoss: number; // avg lives lost to the last two waves
+  timeouts: number;
 }
 
 const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const round = (n: number) => Math.round(n * 100) / 100;
+
+function profileColumns(results: RunResult[]) {
+  const p = lossProfile(results);
+  return {
+    peakWave: p.total === 0 ? '-' : `w${p.peakWave + 1} ${Math.round(p.peakShare * 100)}%`,
+    lateLoss: round(p.lateLoss),
+  };
+}
 
 const reports: Report[] = botNames.map((name) => {
   const bot = bots[name];
@@ -55,6 +66,8 @@ const reports: Report[] = botNames.map((name) => {
     avgLivesLeft: round(avg(results.map((r) => r.lives))),
     avgLeaks: round(avg(results.map((r) => r.leaks))),
     minLives: Math.min(...results.map((r) => r.lives)),
+    ...profileColumns(results),
+    timeouts: results.filter((r) => r.timedOut).length,
   };
 });
 
