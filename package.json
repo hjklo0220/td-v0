@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/sim.test.ts tests/balance.test.ts",
     "sim": "tsx scripts/simulate.ts",
-    "check": "npm run typecheck && npm test && npm run sim"
+    "check": "npm run typecheck && npm test && npm run sim -- --gates",
+    "tune": "tsx scripts/tune.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

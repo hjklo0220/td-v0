@@ -36,4 +36,4 @@ jobs:
         run: npm run build
 
       - name: Balance report
-        run: npm run sim -- --markdown >> "$GITHUB_STEP_SUMMARY"
+        run: npm run sim -- --markdown --gates >> "$GITHUB_STEP_SUMMARY"

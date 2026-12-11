@@ -3,9 +3,11 @@
 //   npm run sim -- --seeds 50 --json    -> machine-readable
 //   npm run sim -- --markdown           -> table for CI job summary
 //   npm run sim -- --replay replays/x.json
+//   npm run sim -- --gates                -> also every balance gate with its margin (PASS / THIN / FAIL)
 import { readFileSync } from 'node:fs';
 import { botsFor, lossProfile, runBot, runReplay, type RunResult } from '../src/sim/runner';
 import { buildWorld, loadBalance } from '../src/sim/world';
+import { checkAll, formatGates } from '../src/sim/gates';
 
 const args = process.argv.slice(2);
 const opt = (name: string) => {
@@ -78,3 +80,14 @@ else if (flag('markdown')) {
   console.log(`| ${cols.join(' | ')} |\n| ${cols.map(() => '---').join(' | ')} |`);
   for (const r of reports) console.log(`| ${cols.map((c) => r[c]).join(' | ')} |`);
 } else console.table(reports);
+
+if (flag('gates')) {
+  const results = checkAll(world, seeds);
+  const md = flag('markdown');
+  console.log(md ? '\n### Balance gates\n' : '\nBalance gates (THIN = passing by less than its warn margin):');
+  console.log(formatGates(results, md));
+  const thin = results.filter((r) => r.verdict === 'THIN').map((r) => r.gate.id);
+  const fail = results.filter((r) => r.verdict === 'FAIL').map((r) => r.gate.id);
+  if (thin.length) console.log(`\nTHIN: ${thin.join(', ')}`);
+  if (fail.length) console.log(`FAIL: ${fail.join(', ')}`);
+}

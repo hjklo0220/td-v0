@@ -9,17 +9,20 @@
 - `src/game/main.ts`: 브라우저 셸(입력, 렌더링, 루프). **게임 규칙을 여기 넣지 말 것.**
 - `data/balance.json`: 모든 수치. 코드에 매직 넘버로 밸런스 값을 넣지 말 것.
 - `src/sim/runner.ts`: 헤드리스 봇과 리플레이 러너. `botsFor(world)`가 `idle`, `random`, `mixed`(잘하는 플레이어 대용), 타워 종류별 `only-<kind>`를 만든다. 타워를 추가하면 `only-*` 봇과 "지배적 타워 없음" 게이트가 자동으로 따라온다. 봇은 건설 단계와 웨이브 도중(1초마다) 모두 호출된다. `comboBot([...])`으로 특정 조합을 측정.
-- `tests/`: `sim.test.ts`(규칙, 결정성), `balance.test.ts`(난이도 밴드 게이트). 각 게이트 위에 그 게이트를 만든 피드백 출처를 적는다.
+- `src/sim/gates.ts`: 밸런스 게이트 목록(데이터). 게이트마다 `source`에 그 게이트를 만든 피드백 출처를 적는다. 테스트, 리포트, 튜닝이 모두 이 목록을 쓴다.
+- `tests/`: `sim.test.ts`(규칙, 결정성), `balance.test.ts`(gates.ts의 게이트를 하나씩 테스트로 실행).
 
 ## 명령어
 - `npm run dev`: http://localhost:5173 개발 서버 (esbuild)
 - `npm run check`: 타입체크 + 테스트 + 밸런스 리포트. **작업 끝나면 항상 실행하고 결과를 보고할 것.**
 - `npm run sim -- --seeds 50 --json`: 밸런스 지표 JSON. `peakWave`(손실이 가장 큰 웨이브와 비중), `lateLoss`(마지막 2웨이브 손실), `timeouts` 포함
+- `npm run sim -- --gates`: 게이트별 값과 여유. PASS / THIN(여유가 warn보다 작음) / FAIL
+- `npm run tune -- --sweep <path>=a,b --show <gate>`: balance.json을 안 고치고 수치 후보 비교
 - `npm run sim -- --replay replays/<file>.json`: 사용자 플레이 리플레이 재현
 
 ## 검증 규칙
 - 규칙을 바꾸면 `tests/sim.test.ts`에 테스트를 추가. 테스트는 `tiny` 같은 자체 balance를 써서 실제 수치 튜닝에 깨지지 않게.
-- 수치를 바꾸면 `npm run sim` 전후 결과를 비교해서 보고. 난이도 밴드를 바꿔야 하면 이유를 FEEDBACK.md에 기록.
+- 수치를 바꿀 때는 `/balance` 스킬(`.claude/skills/balance/`)을 따른다: 기준선 → 스윕 → 여유 있는 후보 → 전후 보고. 게이트 기준을 옮겨서 통과시키지 말 것.
 - 화면에 보이는 변경은 브라우저에서 직접 확인. 디버그 훅 `window.__td`(`state`, `act(cmd)`, `restart()`, `setSpeed(n)`)로 조작하고 스크린샷 확인.
 
 ## 환경 메모
